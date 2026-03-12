@@ -255,6 +255,20 @@ class BrowsingContext(BidiModule):
         return params
 
     @command
+    def set_bypass_CSP(self,
+                       bypass: Optional[bool] = None,
+                       contexts: Optional[List[str]] = None,
+                       user_contexts: Optional[List[str]] = None) -> Mapping[str, Any]:
+        params: MutableMapping[str, Any] = {"bypass": bypass}
+
+        if contexts is not None:
+            params["contexts"] = contexts
+        if user_contexts is not None:
+            params["userContexts"] = user_contexts
+
+        return params
+
+    @command
     def traverse_history(self, context: str, delta: int) -> Mapping[str, Any]:
         return {"context": context, "delta": delta}
 
