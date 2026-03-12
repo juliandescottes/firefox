@@ -287,6 +287,8 @@ struct EmbedderColorSchemes {
   FIELD(IsUnderHiddenEmbedderElement, bool)                                   \
   /* If true, this browsing context is offline */                             \
   FIELD(ForceOffline, bool)                                                   \
+  /* If true, Content Security Policy will not be enforced */                 \
+  FIELD(BypassCSPEnabled, bool)                                               \
   /* Used to propagate window.top's inner size for RFPTarget::Window*         \
    * protections */                                                           \
   FIELD(InnerSizeSpoofedForRFP, CSSIntSize)                                   \
@@ -687,6 +689,7 @@ class BrowsingContext : public nsILoadContext, public nsWrapperCache {
 
   bool IsActive() const;
   bool ForceOffline() const { return GetForceOffline(); }
+  bool BypassCSPEnabled() const { return GetBypassCSPEnabled(); }
 
   nsILoadInfo::IPAddressSpace GetCurrentIPAddressSpace() const {
     return GetIPAddressSpace();

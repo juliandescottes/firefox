@@ -150,6 +150,12 @@ interface BrowsingContext {
   [SetterThrows] attribute boolean forceOffline;
 
   /**
+   * When set to true, Content Security Policy will not be enforced for this
+   * browsing context or its children.
+   */
+  [SetterThrows] attribute boolean bypassCSPEnabled;
+
+  /**
    * Sets whether this is an app tab. Non-same-origin link navigations from app
    * tabs may be forced to open in new contexts, rather than in the same context.
    */

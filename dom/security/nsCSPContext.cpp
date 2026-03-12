@@ -154,6 +154,14 @@ nsCSPContext::ShouldLoad(nsContentPolicyType aContentType,
                    NS_CP_ContentTypeName(aContentType)));
   }
 
+  // Check if CSP bypass is enabled for this browsing context
+  RefPtr<mozilla::dom::BrowsingContext> ctx;
+  aLoadInfo->GetBrowsingContext(getter_AddRefs(ctx));
+  if (ctx && ctx->GetBypassCSPEnabled()) {
+    *outDecision = nsIContentPolicy::ACCEPT;
+    return NS_OK;
+  }
+
   // This ShouldLoad function is called from nsCSPService::ShouldLoad,
   // which already checked a number of things, including:
   // * aContentLocation is not null; we can consume this without further checks
@@ -642,6 +650,18 @@ nsCSPContext::GetAllowsInline(CSPDirective aDirective, bool aHasUnsafeHash,
                               uint32_t aLineNumber, uint32_t aColumnNumber,
                               bool* outAllowsInline) {
   *outAllowsInline = true;
+
+  // Check if CSP bypass is enabled for this document
+  if (aTriggeringElement) {
+    Document* doc = aTriggeringElement->OwnerDoc();
+    if (doc) {
+      mozilla::dom::BrowsingContext* bc = doc->GetBrowsingContext();
+      if (bc && bc->GetBypassCSPEnabled()) {
+        *outAllowsInline = true;
+        return NS_OK;
+      }
+    }
+  }
 
   if (aDirective != SCRIPT_SRC_ELEM_DIRECTIVE &&
       aDirective != SCRIPT_SRC_ATTR_DIRECTIVE &&
@@ -1875,6 +1895,11 @@ nsCSPContext::PermitsAncestry(nsILoadInfo* aLoadInfo,
 
   RefPtr<mozilla::dom::BrowsingContext> ctx;
   aLoadInfo->GetBrowsingContext(getter_AddRefs(ctx));
+
+  // Bypass CSP if enabled on the BrowsingContext
+  if (ctx && ctx->GetBypassCSPEnabled()) {
+    return NS_OK;
+  }
 
   // extract the ancestry as an array
   nsCOMArray<nsIURI> ancestorsArray;
