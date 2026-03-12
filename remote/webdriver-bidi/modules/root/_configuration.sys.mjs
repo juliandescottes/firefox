@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "chrome://remote/content/shared/messagehandler/MessageHandler.sys.mjs",
   Log: "chrome://remote/content/shared/Log.sys.mjs",
   NavigableManager: "chrome://remote/content/shared/NavigableManager.sys.mjs",
+  setBypassCspForBrowsingContext:
+    "chrome://remote/content/webdriver-bidi/modules/root/browsingContext.sys.mjs",
   setDevicePixelRatioForBrowsingContext:
     "chrome://remote/content/webdriver-bidi/modules/root/browsingContext.sys.mjs",
   setLocaleOverrideForBrowsingContext:
@@ -36,6 +38,7 @@ ChromeUtils.defineLazyGetter(lazy, "logger", () =>
 // Apply here only the emulations that will be initialized in the parent process,
 // except from `viewport-override` which is handled separately.
 const EMULATIONS_TO_APPLY = [
+  "bypass-csp",
   "locale-override",
   "network-conditions",
   "screen-orientation-override",
@@ -216,6 +219,17 @@ class _ConfigurationModule extends RootBiDiModule {
     // that would apply an override for a browsing context, a user context, and in some cases globally.
     // Now from these items we have to choose the one that would take precedence.
     // The order is the user context item overrides the global one, and the browsing context overrides the user context item.
+    const bypassCsp = this.#findCorrectOverrideValue(
+      configurationMap["bypass-csp"],
+      "boolean"
+    );
+    if (bypassCsp !== null) {
+      lazy.setBypassCspForBrowsingContext({
+        context: browsingContext,
+        value: bypassCsp,
+      });
+    }
+
     const localeOverride = this.#findCorrectOverrideValue(
       configurationMap["locale-override"],
       "string"

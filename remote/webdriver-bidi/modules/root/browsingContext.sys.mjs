@@ -1834,6 +1834,149 @@ class BrowsingContextModule extends RootBiDiModule {
   }
 
   /**
+   * Set Content Security Policy bypass for the given browsing contexts or
+   * user contexts.
+   *
+   * @param {object=} options
+   * @param {boolean|null} options.bypass
+   *     Whether to bypass CSP (true) or reset to default behavior (null).
+   * @param {Array<string>=} options.contexts
+   *     Optional list of browsing context ids.
+   * @param {Array<string>=} options.userContexts
+   *     Optional list of user context ids.
+   *
+   * @throws {InvalidArgumentError}
+   *     Raised if an argument is of an invalid type or value.
+   * @throws {NoSuchFrameError}
+   *     If the browsing context cannot be found.
+   * @throws {NoSuchUserContextError}
+   *     Raised if the user context id could not be found.
+   */
+  async setBypassCsp(options = {}) {
+    const {
+      bypass,
+      contexts: contextIds = null,
+      userContexts: userContextIds = null,
+    } = options;
+
+    if (bypass !== true && bypass !== null) {
+      throw new lazy.error.InvalidArgumentError(
+        `Expected "bypass" to be true or null, got ${bypass}`
+      );
+    }
+
+    if (contextIds === null && userContextIds === null) {
+      throw new lazy.error.InvalidArgumentError(
+        `At least one of "contexts" or "userContexts" arguments should be provided`
+      );
+    }
+
+    if (contextIds !== null && userContextIds !== null) {
+      throw new lazy.error.InvalidArgumentError(
+        `Providing both "contexts" and "userContexts" arguments is not supported`
+      );
+    }
+
+    const navigables = new Set();
+    const userContexts = new Set();
+
+    if (contextIds !== null) {
+      lazy.assert.isNonEmptyArray(
+        contextIds,
+        lazy.pprint`Expected "contexts" to be a non-empty array, got ${contextIds}`
+      );
+
+      for (const contextId of contextIds) {
+        lazy.assert.string(
+          contextId,
+          lazy.pprint`Expected elements of "contexts" to be a string, got ${contextId}`
+        );
+
+        const context = this._getNavigable(contextId);
+
+        lazy.assert.topLevel(
+          context,
+          `Browsing context with id ${contextId} is not top-level`
+        );
+
+        navigables.add(context);
+      }
+    } else if (userContextIds !== null) {
+      lazy.assert.isNonEmptyArray(
+        userContextIds,
+        lazy.pprint`Expected "userContexts" to be a non-empty array, got ${userContextIds}`
+      );
+
+      for (const userContextId of userContextIds) {
+        lazy.assert.string(
+          userContextId,
+          lazy.pprint`Expected elements of "userContexts" to be a string, got ${userContextId}`
+        );
+
+        const internalId =
+          lazy.UserContextManager.getInternalIdById(userContextId);
+
+        if (internalId === null) {
+          throw new lazy.error.NoSuchUserContextError(
+            `User context with id: ${userContextId} doesn't exist`
+          );
+        }
+
+        userContexts.add(internalId);
+
+        lazy.UserContextManager.getTabsForUserContext(internalId).forEach(
+          tab => {
+            const contentBrowser = lazy.TabManager.getBrowserForTab(tab);
+            navigables.add(contentBrowser.browsingContext);
+          }
+        );
+      }
+    }
+
+    const bypassValue = bypass === true;
+    const sessionDataItems = [];
+
+    if (userContextIds !== null) {
+      for (const userContext of userContexts) {
+        sessionDataItems.push({
+          category: "bypass-csp",
+          moduleName: "_configuration",
+          values: [bypassValue],
+          contextDescriptor: {
+            type: lazy.ContextDescriptorType.UserContext,
+            id: userContext,
+          },
+          method: lazy.SessionDataMethod.Add,
+        });
+      }
+    } else {
+      for (const navigable of navigables) {
+        sessionDataItems.push({
+          category: "bypass-csp",
+          moduleName: "_configuration",
+          values: [bypassValue],
+          contextDescriptor: {
+            type: lazy.ContextDescriptorType.TopBrowsingContext,
+            id: navigable.browserId,
+          },
+          method: lazy.SessionDataMethod.Add,
+        });
+      }
+    }
+
+    if (sessionDataItems.length) {
+      await this.messageHandler.updateSessionData(sessionDataItems);
+    }
+
+    for (const navigable of navigables) {
+      setBypassCspForBrowsingContext({
+        context: navigable,
+        value: bypassValue,
+      });
+    }
+  }
+
+  /**
    * Start and await a navigation on the provided BrowsingContext. Returns a
    * promise which resolves when the navigation is done according to the provided
    * navigation strategy.
@@ -2687,6 +2830,26 @@ export const setDevicePixelRatioForBrowsingContext = options => {
     context.overrideDPPX = 0;
     lazy.logger.trace(`[${contextId}] Reset device pixel ratio override`);
   }
+};
+
+/**
+ * Set the Content Security Policy bypass for the top-level browsing context.
+ *
+ * @param {object} options
+ * @param {BrowsingContext} options.context
+ *     Top-level browsing context object which is a target
+ *     for the CSP bypass setting.
+ * @param {boolean} options.value
+ *     Whether to bypass CSP (true) or use default behavior (false).
+ */
+export const setBypassCspForBrowsingContext = options => {
+  const { context, value } = options;
+  const contextId = lazy.NavigableManager.getIdForBrowsingContext(context);
+
+  context.bypassCSPEnabled = value;
+  lazy.logger.trace(
+    `[${contextId}] ${value ? "Enabled" : "Disabled"} CSP bypass`
+  );
 };
 
 export const browsingContext = BrowsingContextModule;
